@@ -189,6 +189,11 @@
                             class="w-full bg-gradient-to-r from-blue-600 to-purple-600 text-white py-3.5 rounded-xl font-semibold hover:from-blue-700 hover:to-purple-700 transform hover:scale-[1.02] transition-all duration-200 shadow-lg hover:shadow-xl">
                             Entrar
                         </button>
+                        <div class="text-right">
+                            <button type="button" id="forgot-password-trigger" class="text-xs text-purple-600 hover:underline">
+                                Esqueci minha senha
+                            </button>
+                        </div>
                     </form>
 
                     <div class="text-center pt-6 border-t border-gray-200">
@@ -255,7 +260,7 @@
                 <fieldset class="space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
                     <legend class="px-1 font-semibold">Privacidade e condições</legend>
                     <label class="flex items-start gap-2"><input name="ageConfirmed" type="checkbox" required class="mt-1"><span>Declaro ter pelo menos 18 anos. Este projeto ainda não possui fluxo de autorização e supervisão de responsável legal para menores.</span></label>
-                    <label class="flex items-start gap-2"><input name="termsAccepted" type="checkbox" required class="mt-1"><span>Li e aceito os <button type="button" id="register-terms-link" class="font-semibold text-blue-600 underline">Termos de Uso</button> (versão 2026-09-16-study-v2).</span></label>
+                    <label class="flex items-start gap-2"><input name="termsAccepted" type="checkbox" required class="mt-1"><span>Li e aceito os <button type="button" id="register-terms-link" class="font-semibold text-blue-600 underline">Termos de Uso</button> (versão 2026-12-lgpd-v3).</span></label>
                     <label class="flex items-start gap-2"><input name="privacyAcknowledged" type="checkbox" required class="mt-1"><span>Li o <button type="button" id="register-privacy-link" class="font-semibold text-blue-600 underline">Aviso de Privacidade</button> e estou ciente de como meus dados serão tratados.</span></label>
                     <label class="flex items-start gap-2"><input name="marketingConsent" type="checkbox" class="mt-1"><span>Aceito receber novidades e comunicações promocionais (opcional e revogável).</span></label>
                 </fieldset>
@@ -473,6 +478,11 @@
                         <!-- Postagens serao injetadas aqui pelo JS -->
                         <!-- BACKEND: GET /api/feed -->
                     </div>
+                    <div class="mt-6 text-center">
+                        <button id="feed-load-more" class="hidden px-5 py-2 rounded-lg border border-gray-300 dark:border-gray-600 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800">
+                            Carregar mais postagens
+                        </button>
+                    </div>
                 </div>
 
                 <!-- 
@@ -494,11 +504,16 @@
                             <div class="flex items-end -mt-20">
                                 <img id="profile-avatar" class="w-32 h-32 rounded-full border-4 border-white dark:border-gray-800"
                                     src="https://placehold.co/128x128/E0E7FF/4F46E5?text=U" alt="Foto do Perfil">
-                                <button onclick="app.showEditProfile()"
-                                    class="ml-auto px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-200 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm hover:bg-gray-50 dark:hover:bg-gray-700">
-                                    Editar Perfil
-                                    <!-- BACKEND: PUT /api/users/me -->
-                                </button>
+                                <div class="ml-auto flex gap-2">
+                                    <button onclick="app.showEditProfile()"
+                                        class="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-200 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm hover:bg-gray-50 dark:hover:bg-gray-700">
+                                        Editar Perfil
+                                    </button>
+                                    <button id="profile-delete-account-btn" type="button"
+                                        class="px-4 py-2 text-sm font-medium text-red-600 dark:text-red-400 border border-red-300 dark:border-red-700 rounded-lg shadow-sm hover:bg-red-50 dark:hover:bg-red-900/20">
+                                        Excluir Conta
+                                    </button>
+                                </div>
                             </div>
 
                             <h1 id="profile-name" class="mt-4 text-3xl font-bold text-gray-900 dark:text-white"></h1>
@@ -1023,12 +1038,13 @@
                 <!-- Footer -->
                 <section class="pt-4">
                     <p class="text-sm text-gray-500 dark:text-gray-400">
-                        <strong>Versões vigentes:</strong> Termos 2026-09-16-study-v2 · Aviso de Privacidade 2026-09-16-study-v2
+                        <strong>Controlador e Encarregado (DPO - Art. 41 LGPD):</strong> Thyago Toledo ·
+                        <strong>Versões vigentes:</strong> Termos 2026-12-lgpd-v3 · Aviso de Privacidade 2026-12-lgpd-v3
                     </p>
                     <p class="text-sm text-gray-500 dark:text-gray-400 mt-2">
-                        Solicitações de acesso, correção, portabilidade, revogação ou eliminação podem ser abertas na Central de Privacidade da própria plataforma. A resposta observará as hipóteses legais de conservação aplicáveis.
+                        <strong>Bases legais e retencao:</strong> Tratamento fundamentado na execucao do servico (Art. 7, V), consentimento opcional de comunicacoes (Art. 7, I), cumprimento legal (Art. 7, II) e legitimo interesse na moderacao automatizada contra abusos (Art. 7, IX, com direito a revisao humana pelo Art. 20). Operadores tecnicos: Vercel, Neon PostgreSQL, Vercel Blob e Google Gmail SMTP.
                     </p>
-                    <p class="text-sm text-gray-500 dark:text-gray-400 mt-2">Canal do titular: <span id="privacy-contact">Central de Privacidade da plataforma</span>. Antes de qualquer abertura pública, será divulgado também um contato real do responsável pelo projeto.</p>
+                    <p class="text-sm text-gray-500 dark:text-gray-400 mt-2">Canal oficial do titular (LGPD): <a id="privacy-contact" href="mailto:thyagotoledoassis@gmail.com" class="font-semibold text-blue-600 underline">thyagotoledoassis@gmail.com</a></p>
                 </section>
             </div>
 
@@ -1044,7 +1060,13 @@
     <div id="privacy-center-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black bg-opacity-50 p-4">
         <div class="w-full max-w-2xl rounded-xl bg-white p-6 shadow-2xl dark:bg-gray-800">
             <div class="flex items-center justify-between"><div><h2 class="text-2xl font-bold text-gray-900 dark:text-white">Privacidade e meus dados</h2><p class="mt-1 text-sm text-gray-500">Exerça seus direitos e acompanhe solicitações.</p></div><button id="close-privacy-center" class="rounded-full p-2 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700">✕</button></div>
-            <div class="mt-6 grid gap-4 sm:grid-cols-2"><button id="export-my-data" class="rounded-lg bg-blue-600 px-4 py-3 font-semibold text-white hover:bg-blue-700">Baixar cópia dos meus dados</button><label class="flex items-center gap-3 rounded-lg border p-3 dark:border-gray-600"><input id="marketing-consent-toggle" type="checkbox"><span class="text-sm dark:text-gray-200">Receber comunicações opcionais</span></label></div>
+            <div class="mt-6 grid gap-3 sm:grid-cols-2">
+                <button id="export-my-data" class="rounded-lg bg-blue-600 px-4 py-3 font-semibold text-white hover:bg-blue-700">Baixar cópia dos meus dados</button>
+                <label class="flex items-center gap-3 rounded-lg border p-3 dark:border-gray-600"><input id="marketing-consent-toggle" type="checkbox"><span class="text-sm dark:text-gray-200">Receber comunicações opcionais</span></label>
+                <button id="privacy-change-password" type="button" class="rounded-lg border border-gray-300 dark:border-gray-600 px-4 py-2.5 font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700">Alterar minha senha</button>
+                <button id="privacy-delete-account" type="button" class="rounded-lg border border-red-300 dark:border-red-700 px-4 py-2.5 font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20">Excluir minha conta (LGPD)</button>
+            </div>
+            <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">Contato direto do Encarregado (DPO): <a href="mailto:thyagotoledoassis@gmail.com" class="underline text-blue-600">thyagotoledoassis@gmail.com</a></p>
             <form id="privacy-request-form" class="mt-6 space-y-3"><label class="block text-sm font-medium dark:text-gray-200">Nova solicitação</label><select id="privacy-request-type" class="w-full rounded-lg border p-3 dark:border-gray-600 dark:bg-gray-700 dark:text-white"><option value="access">Confirmação e acesso</option><option value="correction">Correção</option><option value="portability">Portabilidade</option><option value="revocation">Revogação de consentimento</option><option value="deletion">Eliminação da conta/dados</option></select><textarea id="privacy-request-details" maxlength="2000" class="min-h-24 w-full rounded-lg border p-3 dark:border-gray-600 dark:bg-gray-700 dark:text-white" placeholder="Detalhes da solicitação"></textarea><button class="rounded-lg bg-gray-900 px-4 py-2 font-semibold text-white dark:bg-blue-600">Enviar solicitação</button></form>
             <div class="mt-6"><h3 class="font-semibold dark:text-white">Minhas solicitações</h3><div id="privacy-requests-list" class="mt-3 max-h-48 space-y-2 overflow-y-auto text-sm"></div></div>
         </div>
@@ -1071,12 +1093,14 @@
         }
         console.log('[INFO] Backend configurado para:', window.BACKEND_URL);
     </script>
-    <script src="utils.js?v=13"></script>
-    <script src="api.js?v=13"></script>
-    <script src="state.js?v=13"></script>
-    <script src="app.js?v=14"></script>
+    <script src="utils.js?v=14"></script>
+    <script src="api.js?v=14"></script>
+    <script src="state.js?v=14"></script>
+    <script src="src/client/mediaUpload.js?v=1"></script>
+    <script src="src/client/accountSettings.js?v=1"></script>
+    <script src="app.js?v=15"></script>
     <script src="https://cdn.jsdelivr.net/npm/marked@18.0.13/lib/marked.umd.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.4.15/dist/purify.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.4.19/dist/purify.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.22.3/dist/livekit-client.umd.min.js"></script>
     <script src="https://cdn.ably.com/lib/ably.min-2.js"></script>
     <script src="social.js?v=1"></script>
