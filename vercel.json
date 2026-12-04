@@ -1,26 +1,12 @@
 {
     "version": 2,
     "builds": [
-        {
-            "src": "server.js",
-            "use": "@vercel/node"
-        },
-        {
-            "src": "*.html",
-            "use": "@vercel/static"
-        },
-        {
-            "src": "app.js|api.js|state.js|utils.js|social.js",
-            "use": "@vercel/static"
-        },
-        {
-            "src": "*.css",
-            "use": "@vercel/static"
-        },
-        {
-            "src": "Icons/**",
-            "use": "@vercel/static"
-        }
+        { "src": "server.js", "use": "@vercel/node" },
+        { "src": "*.html", "use": "@vercel/static" },
+        { "src": "app.js|api.js|state.js|utils.js|social.js", "use": "@vercel/static" },
+        { "src": "src/client/**", "use": "@vercel/static" },
+        { "src": "*.css", "use": "@vercel/static" },
+        { "src": "Icons/**", "use": "@vercel/static" }
     ],
     "routes": [
         {
@@ -28,20 +14,64 @@
             "dest": "/server.js"
         },
         {
+            "src": "/src/client/(.*)",
+            "dest": "/src/client/$1",
+            "headers": {
+                "X-Content-Type-Options": "nosniff",
+                "X-Frame-Options": "SAMEORIGIN",
+                "Referrer-Policy": "strict-origin-when-cross-origin",
+                "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
+                "Permissions-Policy": "camera=(self), microphone=(self), geolocation=()",
+                "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://cdn.ably.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.ably.io https://*.ably.com wss://*.ably.io wss://*.livekit.cloud https://*.livekit.cloud; frame-ancestors 'self'"
+            }
+        },
+        {
             "src": "/Icons/(.*)",
-            "dest": "/Icons/$1"
+            "dest": "/Icons/$1",
+            "headers": {
+                "X-Content-Type-Options": "nosniff",
+                "X-Frame-Options": "SAMEORIGIN",
+                "Referrer-Policy": "strict-origin-when-cross-origin",
+                "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
+                "Permissions-Policy": "camera=(self), microphone=(self), geolocation=()",
+                "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://cdn.ably.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.ably.io https://*.ably.com wss://*.ably.io wss://*.livekit.cloud https://*.livekit.cloud; frame-ancestors 'self'"
+            }
         },
         {
             "src": "/",
-            "dest": "/index.html"
+            "dest": "/index.html",
+            "headers": {
+                "X-Content-Type-Options": "nosniff",
+                "X-Frame-Options": "SAMEORIGIN",
+                "Referrer-Policy": "strict-origin-when-cross-origin",
+                "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
+                "Permissions-Policy": "camera=(self), microphone=(self), geolocation=()",
+                "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://cdn.ably.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.ably.io https://*.ably.com wss://*.ably.io wss://*.livekit.cloud https://*.livekit.cloud; frame-ancestors 'self'"
+            }
         },
         {
             "src": "/(.*\\.(html|js|css|png|jpg|jpeg|gif|svg|ico))",
-            "dest": "/$1"
+            "dest": "/$1",
+            "headers": {
+                "X-Content-Type-Options": "nosniff",
+                "X-Frame-Options": "SAMEORIGIN",
+                "Referrer-Policy": "strict-origin-when-cross-origin",
+                "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
+                "Permissions-Policy": "camera=(self), microphone=(self), geolocation=()",
+                "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://cdn.ably.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.ably.io https://*.ably.com wss://*.ably.io wss://*.livekit.cloud https://*.livekit.cloud; frame-ancestors 'self'"
+            }
         },
         {
             "src": "/(.*)",
-            "dest": "/index.html"
+            "dest": "/index.html",
+            "headers": {
+                "X-Content-Type-Options": "nosniff",
+                "X-Frame-Options": "SAMEORIGIN",
+                "Referrer-Policy": "strict-origin-when-cross-origin",
+                "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
+                "Permissions-Policy": "camera=(self), microphone=(self), geolocation=()",
+                "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://cdn.ably.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.ably.io https://*.ably.com wss://*.ably.io wss://*.livekit.cloud https://*.livekit.cloud; frame-ancestors 'self'"
+            }
         }
     ],
     "env": {

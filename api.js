@@ -23,17 +23,15 @@ class ApiService {
         this.timeout = 10000; // 10 segundos
     }
 
-    // Obtém o token JWT do localStorage
+    // Na Web a sessao usa cookie HttpOnly emitido pelo servidor (evita exfiltracao via XSS em localStorage).
     getToken() {
-        return localStorage.getItem('authToken');
+        return null;
     }
 
-    // Define o token JWT no localStorage
-    setToken(token) {
-        localStorage.setItem('authToken', token);
+    setToken() {
+        localStorage.removeItem('authToken');
     }
 
-    // Remove o token JWT do localStorage
     removeToken() {
         localStorage.removeItem('authToken');
     }
@@ -65,6 +63,7 @@ class ApiService {
 
             const response = await fetch(url, {
                 ...config,
+                credentials: 'include',
                 signal: controller.signal,
             });
 
@@ -77,11 +76,12 @@ class ApiService {
                     message: 'Erro desconhecido no servidor'
                 }));
 
-                // Usa o erro do backend se disponível, senão usa mensagem genérica
                 const errorMessage = error.error || error.message || `Erro HTTP ${response.status}: ${response.statusText}`;
-                console.error(`❌ Erro na API:`, errorMessage, error);
-
-                throw new Error(errorMessage);
+                const apiError = new Error(errorMessage);
+                apiError.code = error.code || null;
+                apiError.automated = Boolean(error.automated);
+                apiError.status = response.status;
+                throw apiError;
             }
 
             const data = await response.json();
@@ -350,6 +350,51 @@ class ApiService {
     async getUpdates(since) {
         const params = since ? `?since=${encodeURIComponent(since)}` : '';
         return await this.request(`/updates${params}`);
+    }
+
+    async forgotPassword(email) {
+        return await this.request('/auth/forgot-password', {
+            method: 'POST',
+            body: { email }
+        });
+    }
+
+    async resetPassword({ token, newPassword }) {
+        return await this.request('/auth/reset-password', {
+            method: 'POST',
+            body: { token, newPassword }
+        });
+    }
+
+    async changePassword({ currentPassword, newPassword }) {
+        const res = await this.request('/users/me/password', {
+            method: 'PUT',
+            body: { currentPassword, newPassword }
+        });
+        // O backend renova o cookie HttpOnly automaticamente na resposta.
+        this.removeToken();
+        return res;
+    }
+
+    async deleteAccount({ password, confirmationText }) {
+        return await this.request('/users/me', {
+            method: 'DELETE',
+            body: { password, confirmationText }
+        });
+    }
+
+    async uploadImageDataUrl({ purpose, fileName, dataUrl, contextId = null }) {
+        return await this.request('/v2/media/upload', {
+            method: 'POST',
+            body: { purpose, fileName, dataUrl, contextId }
+        });
+    }
+
+    async submitModerationAppeal({ targetType, targetId, reason }) {
+        return await this.request('/moderation/appeals', {
+            method: 'POST',
+            body: { targetType, targetId, reason }
+        });
     }
 }
 

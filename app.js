@@ -51,15 +51,24 @@ class App {
 
     // Inicializa a aplicação
     async init() {
+        this.legalVersions = { termsVersion: '2026-12-lgpd-v3', privacyVersion: '2026-12-lgpd-v3' };
+        this.feedCursor = null;
         this.setupEventListeners();
         this.setupFriendsTabs();
         this.initDarkMode();
         this.setupConversationsSearch();
         this.checkAuthentication();
         Toast.init();
+        window.YourLifeAccountSettings?.openResetTokenDialogIfPresent?.();
         fetch(`${this.api.baseUrl}/legal/documents`).then((response) => response.json()).then((legal) => {
+            if (legal.termsVersion && legal.privacyVersion) {
+                this.legalVersions = { termsVersion: legal.termsVersion, privacyVersion: legal.privacyVersion };
+            }
             const contact = document.getElementById('privacy-contact');
-            if (contact && legal.privacyContactEmail) contact.textContent = legal.privacyContactEmail;
+            if (contact && legal.privacyContactEmail) {
+                contact.textContent = legal.privacyContactEmail;
+                if (contact.tagName === 'A') contact.href = `mailto:${legal.privacyContactEmail}`;
+            }
         }).catch(() => {});
     }
 
@@ -411,6 +420,21 @@ class App {
                 this.handleCreatePost();
             });
         }
+        document.getElementById('forgot-password-trigger')?.addEventListener('click', () => {
+            window.YourLifeAccountSettings?.openForgotPasswordModal?.();
+        });
+        document.getElementById('profile-delete-account-btn')?.addEventListener('click', () => {
+            window.YourLifeAccountSettings?.openDeleteAccountModal?.();
+        });
+        document.getElementById('privacy-delete-account')?.addEventListener('click', () => {
+            window.YourLifeAccountSettings?.openDeleteAccountModal?.();
+        });
+        document.getElementById('privacy-change-password')?.addEventListener('click', () => {
+            window.YourLifeAccountSettings?.openChangePasswordModal?.();
+        });
+        document.getElementById('feed-load-more')?.addEventListener('click', () => {
+            this.loadFeed(true);
+        });
         document.getElementById('new-post-image')?.addEventListener('change', (event) => {
             const file = event.target.files?.[0];
             const preview = document.getElementById('post-image-preview');
@@ -504,7 +528,7 @@ class App {
                         <div class="flex items-start gap-3">
                             <span class="text-2xl">${icon}</span>
                             <div class="flex-1">
-                                <p class="text-sm text-gray-800 dark:text-white">${notif.content}</p>
+                                <p class="text-sm text-gray-800 dark:text-white">${Validation.sanitizeHTML(notif.content)}</p>
                                 <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">${DateUtils.formatTimestamp(notif.created_at)}</p>
                             </div>
                             ${!notif.is_read ? '<span class="w-2 h-2 bg-blue-500 rounded-full"></span>' : ''}
@@ -553,28 +577,17 @@ class App {
         }
     }
 
-    // Verifica se o usuário está autenticado
+    // Verifica se o usuário está autenticado (via cookie HttpOnly ou Bearer fallback)
     async checkAuthentication() {
-        const token = this.api.getToken();
-
-        if (!token) {
-            this.showLoginPage();
-            return;
-        }
-
         try {
-            Loading.show('Verificando autenticação...');
             const user = await this.api.getCurrentUser();
             this.currentUserId = user.id;
             this.state.setCurrentUser(user);
             this.showMainApp();
             await this.loadInitialData();
         } catch (error) {
-            console.error('Erro ao verificar autenticação:', error);
-            Toast.error('Sessão expirada. Faça login novamente.');
+            this.api.removeToken();
             this.showLoginPage();
-        } finally {
-            Loading.hide();
         }
     }
 
@@ -640,7 +653,11 @@ class App {
 
     async exportMyData() {
         try {
-            const response = await fetch(`${this.api.baseUrl}/privacy/export`, { headers: { Authorization: `Bearer ${this.api.getToken()}` } });
+            const token = this.api.getToken();
+            const response = await fetch(`${this.api.baseUrl}/privacy/export`, {
+                credentials: 'include',
+                headers: token ? { Authorization: `Bearer ${token}` } : {}
+            });
             if (!response.ok) throw new Error('Não foi possível exportar seus dados');
             const blob = await response.blob();
             const url = URL.createObjectURL(blob);
@@ -680,7 +697,8 @@ class App {
 
             const response = await this.api.register({
                 name, email, password, termsAccepted, privacyAcknowledged, ageConfirmed, marketingConsent,
-                termsVersion: '2026-09-16', privacyVersion: '2026-09-16'
+                termsVersion: this.legalVersions?.termsVersion || '2026-12-lgpd-v3',
+                privacyVersion: this.legalVersions?.privacyVersion || '2026-12-lgpd-v3'
             });
 
             if (response && response.user) {
@@ -819,31 +837,43 @@ class App {
     }
 
     // Carrega o feed
-    async loadFeed() {
+    async loadFeed(append = false) {
         try {
-            // Carrega lista de amigos primeiro
-            let friends = [];
-            try {
-                friends = await this.api.getFriends();
-                this.state.setState({ friends });
-            } catch (err) {
-                console.error('[ERRO] Erro ao carregar amigos:', err);
+            let friends = this.state.getState().friends || [];
+            if (!append) {
+                this.feedCursor = null;
+                try {
+                    friends = await this.api.getFriends();
+                    this.state.setState({ friends });
+                } catch (err) {
+                    console.error('[ERRO] Erro ao carregar amigos:', err);
+                }
             }
 
-            const feed = await this.api.getFeed();
+            const queryOpts = { limit: 20 };
+            if (append && this.feedCursor) queryOpts.cursor = this.feedCursor;
+            const feed = await this.api.getFeed(queryOpts);
 
             if (!Array.isArray(feed)) {
                 console.error('[ERRO] Feed não é um array:', feed);
                 throw new Error('Formato de dados inválido recebido do servidor');
             }
 
+            const loadMoreBtn = document.getElementById('feed-load-more');
+            if (loadMoreBtn) {
+                loadMoreBtn.classList.toggle('hidden', feed.length < 20);
+            }
+            if (feed.length > 0) {
+                this.feedCursor = feed[feed.length - 1].id;
+            }
+
             // Normaliza formato dos posts e carrega comentários
             const normalizedFeed = [];
             for (const post of feed) {
-                // Normalizar estrutura do post
                 const normalizedPost = {
                     id: post.id,
                     content: post.content,
+                    imageUrl: post.image_url || null,
                     mediaAssetId: post.media_asset_id,
                     created_at: post.created_at,
                     author: {
@@ -857,10 +887,8 @@ class App {
                     comments: []
                 };
 
-                // Carregar comentários
                 try {
                     const comments = await this.api.getComments(post.id);
-                    // Normalizar comentários
                     normalizedPost.comments = (comments || []).map(comment => ({
                         id: comment.id,
                         content: comment.content,
@@ -878,7 +906,8 @@ class App {
                 normalizedFeed.push(normalizedPost);
             }
 
-            this.state.setFeed(normalizedFeed);
+            const combined = append ? [...(this.state.getState().feed || []), ...normalizedFeed] : normalizedFeed;
+            this.state.setFeed(combined);
             this.renderFeed();
         } catch (error) {
             console.error('Erro ao carregar feed:', error.message);
@@ -992,12 +1021,12 @@ class App {
             `;
         }).join('');
 
-        const authorAvatar = post.author.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(post.author.name)}&background=4F46E5&color=fff&size=128`;
+        const authorAvatar = Validation.sanitizeHTML(Validation.safeImageUrl(post.author.avatar, post.author.name));
 
         div.innerHTML = `
             <div class="flex items-center justify-between">
                 <div class="flex items-center space-x-3">
-                    <img class="w-10 h-10 rounded-full" src="${authorAvatar}" alt="${post.author.name}">
+                    <img class="w-10 h-10 rounded-full" src="${authorAvatar}" alt="${Validation.sanitizeHTML(post.author.name)}">
                     <div>
                         <p class="font-semibold text-gray-800 dark:text-white">${Validation.sanitizeHTML(post.author.name)}</p>
                         <p class="text-xs text-gray-500 dark:text-gray-400">${timestamp}</p>
@@ -1007,7 +1036,7 @@ class App {
             </div>
             
             ${post.content ? `<p class="mt-4 text-gray-700 dark:text-gray-300">${Validation.sanitizeHTML(post.content)}</p>` : ''}
-            ${post.mediaAssetId ? `<img data-post-media="${post.mediaAssetId}" alt="Imagem da publicação" class="mt-4 w-full max-h-[36rem] object-cover rounded-xl bg-gray-100 dark:bg-gray-700">` : ''}
+            ${post.imageUrl ? `<img src="${Validation.sanitizeHTML(Validation.safeImageUrl(post.imageUrl, 'Post'))}" alt="Imagem da publicação" loading="lazy" class="mt-4 w-full max-h-[36rem] object-cover rounded-xl bg-gray-100 dark:bg-gray-700">` : (post.mediaAssetId ? `<img data-post-media="${Validation.sanitizeHTML(post.mediaAssetId)}" alt="Imagem da publicação" class="mt-4 w-full max-h-[36rem] object-cover rounded-xl bg-gray-100 dark:bg-gray-700">` : '')}
             
             <div class="flex justify-between items-center mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
                 <div class="flex space-x-6">
@@ -1042,7 +1071,7 @@ class App {
             
             <div class="comment-input-container mt-4 space-x-2" style="display: none;">
                 <div class="flex space-x-2">
-                    <img class="w-8 h-8 rounded-full" src="${this.state.getState().currentUser?.avatar}" alt="Seu Avatar">
+                    <img class="w-8 h-8 rounded-full" src="${Validation.sanitizeHTML(Validation.safeImageUrl(this.state.getState().currentUser?.avatar, this.state.getState().currentUser?.name))}" alt="Seu Avatar">
                     <input type="text" class="comment-input w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-full focus:outline-none focus:ring-1 focus:ring-blue-500" placeholder="Escreva um comentário..." data-post-id="${post.id}">
                     <button class="submit-comment px-4 py-2 bg-blue-600 text-white rounded-full hover:bg-blue-700 text-sm font-medium" data-post-id="${post.id}">
                         Enviar
@@ -1059,10 +1088,9 @@ class App {
     }
 
     async hydratePostImages(container) {
-        const token = this.api.getToken();
         await Promise.all([...container.querySelectorAll('[data-post-media]')].map(async (image) => {
             try {
-                const response = await fetch(`${this.api.baseUrl}/v2/media/${image.dataset.postMedia}/content`, { headers: { Authorization: `Bearer ${token}` } });
+                const response = await fetch(`${this.api.baseUrl}/v2/media/${image.dataset.postMedia}/content`, { credentials: 'include' });
                 if (!response.ok) throw new Error('Imagem indisponível');
                 image.src = URL.createObjectURL(await response.blob());
             } catch (error) { image.remove(); }
@@ -1222,8 +1250,8 @@ class App {
             let mediaAssetId = null;
             if (image) {
                 const status = document.getElementById('post-upload-status');
-                if (status) status.textContent = 'Enviando e analisando imagem...';
-                const upload = await window.YourLifeSocial.uploadImage(image, 'post');
+                if (status) status.textContent = 'Otimizando e analisando imagem...';
+                const upload = await (window.YourLifeMediaUpload?.uploadImage(image, 'post') || window.YourLifeSocial.uploadImage(image, 'post'));
                 if (upload.status !== 'approved') throw new Error(upload.status === 'rejected' ? 'Imagem recusada pelo filtro de segurança' : 'Imagem enviada para revisão; publique após a aprovação');
                 mediaAssetId = upload.id;
             }
@@ -1234,6 +1262,7 @@ class App {
                 const normalizedPost = {
                     id: response.post.id,
                     content: response.post.content,
+                    imageUrl: response.post.image_url || null,
                     mediaAssetId: response.post.media_asset_id,
                     created_at: response.post.created_at,
                     author: {
@@ -1260,6 +1289,9 @@ class App {
         } catch (error) {
             console.error('Erro ao criar post:', error);
             Toast.error(error.message || 'Erro ao criar postagem');
+            if (error.code === 'MODERATION_BLOCKED' && window.confirm('Este envio foi bloqueado automaticamente pelo bot moderador. Deseja solicitar revisao humana (LGPD Art. 20)?')) {
+                window.YourLifeAccountSettings?.requestHumanModerationReview?.('post', 'auto');
+            }
         } finally {
             Loading.hide();
         }
@@ -1983,7 +2015,7 @@ class App {
             } else {
                 container.innerHTML = friends.map(friend => `
                     <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-4 flex items-center space-x-4">
-                        <img class="w-12 h-12 rounded-full" src="${friend.avatar}" alt="${friend.name}">
+                        <img class="w-12 h-12 rounded-full" src="${Validation.sanitizeHTML(Validation.safeImageUrl(friend.avatar, friend.name))}" alt="${Validation.sanitizeHTML(friend.name)}">
                         <div class="flex-1">
                             <p class="font-semibold text-gray-800 dark:text-white">${Validation.sanitizeHTML(friend.name)}</p>
                             <p class="text-sm text-gray-500 dark:text-gray-400">${friend.mutualFriends || 0} amigos em comum</p>
@@ -2121,7 +2153,7 @@ class App {
                     <form id="edit-profile-form" class="space-y-4">
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Nome</label>
-                            <input type="text" name="name" value="${user.name || ''}" 
+                            <input type="text" name="name" value="${Validation.sanitizeHTML(user.name || '')}" 
                                    class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg focus:ring-2 focus:ring-blue-500" required>
                         </div>
 
@@ -2129,7 +2161,7 @@ class App {
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Bio</label>
                             <textarea name="bio" rows="3" 
                                       class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg focus:ring-2 focus:ring-blue-500"
-                                      placeholder="Conte um pouco sobre você...">${user.bio || ''}</textarea>
+                                      placeholder="Conte um pouco sobre você...">${Validation.sanitizeHTML(user.bio || '')}</textarea>
                         </div>
 
                         <div>
@@ -2150,7 +2182,7 @@ class App {
 
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Interesses (separados por vírgula)</label>
-                            <input type="text" name="interests" value="${user.interests?.join(', ') || user.profile?.interests?.join(', ') || ''}" 
+                            <input type="text" name="interests" value="${Validation.sanitizeHTML(user.interests?.join(', ') || user.profile?.interests?.join(', ') || '')}" 
                                    class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg focus:ring-2 focus:ring-blue-500"
                                    placeholder="Tecnologia, Música, Esportes">
                         </div>
@@ -2203,12 +2235,12 @@ class App {
                     const avatarFile = formData.get('avatarFile');
                     const coverFile = formData.get('coverFile');
                     if (avatarFile?.size) {
-                        const uploaded = await window.YourLifeSocial.uploadImage(avatarFile, 'avatar');
+                        const uploaded = await (window.YourLifeMediaUpload?.uploadImage(avatarFile, 'avatar') || window.YourLifeSocial.uploadImage(avatarFile, 'avatar'));
                         if (uploaded.status === 'approved') mediaUpdate.avatarAssetId = uploaded.id;
                         else mediaNotices.push(uploaded.status === 'rejected' ? 'Foto do perfil recusada pela moderação.' : 'Foto do perfil aguardando revisão.');
                     }
                     if (coverFile?.size) {
-                        const uploaded = await window.YourLifeSocial.uploadImage(coverFile, 'cover');
+                        const uploaded = await (window.YourLifeMediaUpload?.uploadImage(coverFile, 'cover') || window.YourLifeSocial.uploadImage(coverFile, 'cover'));
                         if (uploaded.status === 'approved') mediaUpdate.coverAssetId = uploaded.id;
                         else mediaNotices.push(uploaded.status === 'rejected' ? 'Imagem de capa recusada pela moderação.' : 'Imagem de capa aguardando revisão.');
                     }
@@ -2318,9 +2350,9 @@ class App {
                     return `
                         <div class="flex items-center justify-between p-3 hover:bg-gray-50 dark:hover:bg-gray-700 rounded-lg">
                             <div class="flex items-center gap-3">
-                                <img src="${user.avatar}" alt="${user.name}" class="w-10 h-10 rounded-full">
+                                <img src="${Validation.sanitizeHTML(Validation.safeImageUrl(user.avatar, user.name))}" alt="${Validation.sanitizeHTML(user.name)}" class="w-10 h-10 rounded-full">
                                 <div>
-                                    <div class="font-semibold dark:text-white">${user.name}</div>
+                                    <div class="font-semibold dark:text-white">${Validation.sanitizeHTML(user.name)}</div>
                                 </div>
                             </div>
                             ${button}
@@ -2424,9 +2456,9 @@ class App {
             container.innerHTML = friends.map(friend => `
                 <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-4 flex items-center justify-between hover:shadow-md transition-shadow">
                     <div class="flex items-center gap-4">
-                        <img src="${friend.avatar}" alt="${friend.name}" class="w-12 h-12 rounded-full border-2 border-gray-200 dark:border-gray-600">
+                        <img src="${Validation.sanitizeHTML(Validation.safeImageUrl(friend.avatar, friend.name))}" alt="${Validation.sanitizeHTML(friend.name)}" class="w-12 h-12 rounded-full border-2 border-gray-200 dark:border-gray-600">
                         <div>
-                            <div class="font-semibold text-gray-900 dark:text-white">${friend.name}</div>
+                            <div class="font-semibold text-gray-900 dark:text-white">${Validation.sanitizeHTML(friend.name)}</div>
                             ${friend.isMutual ? '<span class="text-xs text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/30 px-2 py-0.5 rounded-full">Amizade mútua</span>' : ''}
                         </div>
                     </div>
@@ -2451,7 +2483,7 @@ class App {
                 container.innerHTML = `
                     <div class="text-center py-12">
                         <p class="text-red-500 dark:text-red-400">❌ Erro ao carregar amigos</p>
-                        <p class="text-gray-500 dark:text-gray-400 text-sm mt-2">${error.message}</p>
+                        <p class="text-gray-500 dark:text-gray-400 text-sm mt-2">${Validation.sanitizeHTML(error.message)}</p>
                         <button onclick="app.loadFriends()" class="mt-4 bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700">
                             Tentar Novamente
                         </button>
@@ -2518,7 +2550,7 @@ class App {
             modal.innerHTML = `
                 <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
                     <div class="flex justify-between items-center mb-6">
-                        <h2 class="text-2xl font-bold text-gray-800 dark:text-white">Perfil de ${user.name}</h2>
+                        <h2 class="text-2xl font-bold text-gray-800 dark:text-white">Perfil de ${Validation.sanitizeHTML(user.name)}</h2>
                         <button id="close-profile-modal" class="text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300">
                             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
@@ -2527,10 +2559,10 @@ class App {
                     </div>
 
                     <div class="flex items-center gap-6 mb-6">
-                        <img src="${user.avatar}" alt="${user.name}" class="w-24 h-24 rounded-full">
+                        <img src="${Validation.sanitizeHTML(Validation.safeImageUrl(user.avatar, user.name))}" alt="${Validation.sanitizeHTML(user.name)}" class="w-24 h-24 rounded-full">
                         <div class="flex-1">
-                            <h3 class="text-xl font-bold dark:text-white">${user.name}</h3>
-                            <p class="text-gray-600 dark:text-gray-400">${user.profile?.bio || 'Sem bio'}</p>
+                            <h3 class="text-xl font-bold dark:text-white">${Validation.sanitizeHTML(user.name)}</h3>
+                            <p class="text-gray-600 dark:text-gray-400">${Validation.sanitizeHTML(user.bio || user.profile?.bio || 'Sem bio')}</p>
                             <div class="flex gap-4 mt-2 text-sm text-gray-500 dark:text-gray-400">
                                 <span><strong>${postsCount}</strong> posts</span>
                                 <span><strong>${friendsCount}</strong> amigos</span>
@@ -2538,12 +2570,12 @@ class App {
                         </div>
                     </div>
 
-                    ${user.profile?.interests?.length ? `
+                    ${(user.interests || user.profile?.interests)?.length ? `
                         <div class="mb-4">
                             <h4 class="font-semibold dark:text-white mb-2">Interesses</h4>
                             <div class="flex flex-wrap gap-2">
-                                ${user.profile.interests.map(i => `
-                                    <span class="bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 px-3 py-1 rounded-full text-sm">${i}</span>
+                                ${(user.interests || user.profile?.interests).map(i => `
+                                    <span class="bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 px-3 py-1 rounded-full text-sm">${Validation.sanitizeHTML(i)}</span>
                                 `).join('')}
                             </div>
                         </div>
@@ -2649,6 +2681,7 @@ class App {
         this.lastUpdateCheck = new Date().toISOString();
 
         this.pollingInterval = setInterval(async () => {
+            if (document.hidden) return;
             try {
                 const updates = await this.api.getUpdates(this.lastUpdateCheck);
 
@@ -2709,10 +2742,10 @@ class App {
 
             container.innerHTML = advices.map(advice => `
                 <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-6 shadow-sm hover:shadow-md transition-shadow">
-                    <h3 class="font-bold text-lg mb-2 text-gray-900 dark:text-white">${advice.title}</h3>
-                    <p class="text-gray-700 dark:text-gray-300 mb-4 leading-relaxed">${advice.content}</p>
+                    <h3 class="font-bold text-lg mb-2 text-gray-900 dark:text-white">${Validation.sanitizeHTML(advice.title)}</h3>
+                    <p class="text-gray-700 dark:text-gray-300 mb-4 leading-relaxed">${Validation.sanitizeHTML(advice.content)}</p>
                     <div class="flex items-center justify-between text-sm">
-                        <span class="bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 px-3 py-1 rounded-full font-medium border border-blue-200 dark:border-blue-800">${advice.category}</span>
+                        <span class="bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 px-3 py-1 rounded-full font-medium border border-blue-200 dark:border-blue-800">${Validation.sanitizeHTML(advice.category)}</span>
                         <span class="text-gray-500 dark:text-gray-400">${DateUtils.formatTimestamp(advice.created_at)}</span>
                     </div>
                 </div>
@@ -2842,16 +2875,16 @@ class App {
                          data-user-id="${conv.userId}">
                         <div class="flex items-center gap-3">
                             <div class="relative">
-                                <img src="${conv.avatar}" alt="${conv.name}" class="w-14 h-14 rounded-full object-cover border-2 border-gray-200 dark:border-gray-600">
+                                <img src="${Validation.sanitizeHTML(Validation.safeImageUrl(conv.avatar, conv.name))}" alt="${Validation.sanitizeHTML(conv.name)}" class="w-14 h-14 rounded-full object-cover border-2 border-gray-200 dark:border-gray-600">
                                 ${conv.unreadCount > 0 ? `<span class="absolute -top-1 -right-1 w-5 h-5 bg-blue-600 text-white text-xs flex items-center justify-center rounded-full font-semibold shadow-md">${conv.unreadCount}</span>` : ''}
                             </div>
                             <div class="flex-1 min-w-0">
                                 <div class="flex justify-between items-baseline mb-1">
-                                    <h3 class="font-semibold text-gray-900 dark:text-white truncate">${conv.name}</h3>
+                                    <h3 class="font-semibold text-gray-900 dark:text-white truncate">${Validation.sanitizeHTML(conv.name)}</h3>
                                     <span class="text-xs text-gray-400 dark:text-gray-500 ml-2 flex-shrink-0">${DateUtils.formatTimestamp(conv.lastMessageAt)}</span>
                                 </div>
                                 <p class="text-sm ${conv.unreadCount > 0 ? 'text-gray-900 dark:text-white font-medium' : 'text-gray-500 dark:text-gray-400'} truncate">
-                                    ${conv.isFromMe ? 'Você: ' : ''}${conv.lastMessage || 'Envie uma mensagem'}
+                                    ${conv.isFromMe ? 'Você: ' : ''}${Validation.sanitizeHTML(conv.lastMessage || 'Envie uma mensagem')}
                                 </p>
                             </div>
                         </div>
@@ -3041,12 +3074,12 @@ class App {
                         ${friends.map(friend => `
                             <button onclick="app.startConversationWithFriend(${friend.id})" 
                                     class="friend-item-modal w-full flex items-center gap-3 p-3 hover:bg-gray-50 dark:hover:bg-gray-700 rounded-lg transition-colors text-left"
-                                    data-friend-name="${friend.name.toLowerCase()}">
-                                <img src="${friend.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(friend.name)}&background=4F46E5&color=fff`}" 
-                                     alt="${friend.name}" 
+                                    data-friend-name="${Validation.sanitizeHTML(friend.name.toLowerCase())}">
+                                <img src="${Validation.sanitizeHTML(Validation.safeImageUrl(friend.avatar, friend.name))}" 
+                                     alt="${Validation.sanitizeHTML(friend.name)}" 
                                      class="w-12 h-12 rounded-full border-2 border-gray-200 dark:border-gray-600">
                                 <div class="flex-1">
-                                    <h3 class="font-semibold text-gray-900 dark:text-white">${friend.name}</h3>
+                                    <h3 class="font-semibold text-gray-900 dark:text-white">${Validation.sanitizeHTML(friend.name)}</h3>
                                     <p class="text-sm text-gray-500 dark:text-gray-400">Clique para enviar mensagem</p>
                                 </div>
                             </button>
@@ -3159,9 +3192,9 @@ class App {
             container.innerHTML = normalizedRequests.map(request => `
                 <div class="flex items-center justify-between p-4 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm hover:shadow-md transition-shadow">
                     <div class="flex items-center gap-3">
-                        <img src="${request.avatar}" alt="${request.name}" class="w-12 h-12 rounded-full border-2 border-gray-200 dark:border-gray-600">
+                        <img src="${Validation.sanitizeHTML(Validation.safeImageUrl(request.avatar, request.name))}" alt="${Validation.sanitizeHTML(request.name)}" class="w-12 h-12 rounded-full border-2 border-gray-200 dark:border-gray-600">
                         <div>
-                            <h3 class="font-semibold text-gray-900 dark:text-white">${request.name}</h3>
+                            <h3 class="font-semibold text-gray-900 dark:text-white">${Validation.sanitizeHTML(request.name)}</h3>
                             <p class="text-sm text-gray-500 dark:text-gray-400">${DateUtils.formatTimestamp(request.requestedAt)}</p>
                         </div>
                     </div>

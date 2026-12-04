@@ -66,9 +66,26 @@ const Validation = {
     },
 
     sanitizeHTML(str) {
-        const temp = document.createElement('div');
-        temp.textContent = str;
-        return temp.innerHTML;
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    },
+
+    safeImageUrl(rawUrl, fallbackName = 'U') {
+        const fallback = `https://ui-avatars.com/api/?name=${encodeURIComponent(String(fallbackName || 'U'))}&background=4F46E5&color=fff&size=128`;
+        if (!rawUrl || typeof rawUrl !== 'string') return fallback;
+        try {
+            const parsed = new URL(rawUrl, window.location.origin);
+            if (parsed.protocol === 'https:' || parsed.protocol === 'blob:') {
+                return parsed.href;
+            }
+            return fallback;
+        } catch {
+            return fallback;
+        }
     },
 
     validateLoginForm(email, password) {

@@ -44,12 +44,11 @@
     }
 
     async function socialRequest(path, options = {}) {
-        const token = window.apiService?.getToken();
         const response = await fetch(`${window.BACKEND_URL}/v2${path}`, {
             ...options,
+            credentials: 'include',
             headers: {
                 ...(options.body && !(options.body instanceof Blob) ? { 'Content-Type': 'application/json' } : {}),
-                ...(token ? { Authorization: `Bearer ${token}` } : {}),
                 ...options.headers
             },
             body: options.body && !(options.body instanceof Blob) && typeof options.body !== 'string'
@@ -139,11 +138,13 @@
         await loadMessages();
         subscribeConversation(id);
         clearInterval(socialState.pollTimer);
-        socialState.pollTimer = setInterval(loadMessages, 3000);
+        socialState.pollTimer = setInterval(() => {
+            if (!document.hidden) loadMessages();
+        }, 4000);
     }
 
     async function setupRealtime() {
-        if (socialState.realtime || !window.Ably || !window.apiService?.getToken()) return;
+        if (socialState.realtime || !window.Ably || !window.app?.state?.getState()?.currentUser) return;
         let initialTokenRequest;
         try {
             initialTokenRequest = await socialRequest('/realtime/token', { method: 'POST' });
@@ -206,11 +207,10 @@
     }
 
     async function hydratePrivateImages(container) {
-        const token = window.apiService?.getToken();
         await Promise.all([...container.querySelectorAll('[data-private-media]')].map(async (image) => {
             try {
                 const response = await fetch(`${window.BACKEND_URL}/v2/media/${image.dataset.privateMedia}/content`, {
-                    headers: token ? { Authorization: `Bearer ${token}` } : {}
+                    credentials: 'include'
                 });
                 if (!response.ok) throw new Error('Imagem indisponível');
                 const objectUrl = URL.createObjectURL(await response.blob());
@@ -252,19 +252,10 @@
 
     async function uploadImage(file, purpose, contextId = null) {
         if (!file) return null;
-        const intent = await socialRequest('/media/uploads', {
-            method: 'POST',
-            body: { purpose, fileName: file.name, contentType: file.type, contextId }
-        });
-        const token = window.apiService.getToken();
-        const response = await fetch(intent.uploadUrl, {
-            method: 'PUT',
-            headers: { Authorization: `Bearer ${token}`, 'Content-Type': file.type },
-            body: file
-        });
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(result.error || 'Falha no upload');
-        return result;
+        if (window.YourLifeMediaUpload?.uploadImage) {
+            return window.YourLifeMediaUpload.uploadImage(file, purpose, contextId);
+        }
+        throw new Error('Modulo de upload indisponivel');
     }
 
     async function handleAttachment(file) {
@@ -350,8 +341,7 @@
         try {
             const settings = await socialRequest(`/conversations/${socialState.conversationId}/wallpaper`);
             if (!settings.assetId) return;
-            const token = window.apiService?.getToken();
-            const response = await fetch(`${window.BACKEND_URL}/v2/media/${settings.assetId}/content`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+            const response = await fetch(`${window.BACKEND_URL}/v2/media/${settings.assetId}/content`, { credentials: 'include' });
             if (!response.ok) return;
             const url = URL.createObjectURL(await response.blob());
             container.style.backgroundImage = `linear-gradient(rgb(15 23 42 / .55), rgb(15 23 42 / .55)), url("${url}")`;
@@ -623,7 +613,7 @@
             bindActions();
             setupEmojiPicker();
             patchLegacyMessageSafety();
-            if (window.apiService?.getToken()) await loadSettings();
+            if (window.app?.state?.getState()?.currentUser) await loadSettings();
             setupRealtime();
         }, 0);
     });
