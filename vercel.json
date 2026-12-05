@@ -3,7 +3,7 @@
     "builds": [
         { "src": "server.js", "use": "@vercel/node" },
         { "src": "*.html", "use": "@vercel/static" },
-        { "src": "app.js|api.js|state.js|utils.js|social.js", "use": "@vercel/static" },
+        { "src": "{app,api,state,utils,social}.js", "use": "@vercel/static" },
         { "src": "src/client/**", "use": "@vercel/static" },
         { "src": "*.css", "use": "@vercel/static" },
         { "src": "Icons/**", "use": "@vercel/static" }
