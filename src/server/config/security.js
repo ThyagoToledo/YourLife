@@ -41,17 +41,27 @@ function createCorsMiddleware() {
     const allowedOrigins = parseAllowedOrigins();
     const allowAllDev = process.env.NODE_ENV !== 'production' && allowedOrigins.includes('*');
 
-    return cors({
-        origin(origin, callback) {
-            if (!origin || allowAllDev || allowedOrigins.includes(origin)) {
-                return callback(null, true);
-            }
-            return callback(new Error('Origem bloqueada pela politica CORS'));
-        },
-        credentials: true,
-        methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-        allowedHeaders: ['Content-Type', 'Authorization']
-    });
+    return (req, res, next) => {
+        const host = req.headers['x-forwarded-host'] || req.headers.host;
+        return cors({
+            origin(origin, callback) {
+                if (!origin || allowAllDev || allowedOrigins.includes(origin)) {
+                    return callback(null, true);
+                }
+                try {
+                    if (host && new URL(origin).host === host) {
+                        return callback(null, true);
+                    }
+                } catch {
+                    // Origem malformada sera bloqueada abaixo.
+                }
+                return callback(new Error('Origem bloqueada pela politica CORS'));
+            },
+            credentials: true,
+            methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+            allowedHeaders: ['Content-Type', 'Authorization']
+        })(req, res, next);
+    };
 }
 
 function applySecurityHeaders(req, res, next) {
